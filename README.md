@@ -6,10 +6,8 @@ Real-time winter-relief dispatch platform for coordinating donated blankets, jac
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.7-3178C6?logo=typescript&logoColor=white)
 ![Amazon DynamoDB](https://img.shields.io/badge/Amazon_DynamoDB-PAY__PER__REQUEST-4053D6?logo=amazondynamodb&logoColor=white)
 ![Amazon Bedrock](https://img.shields.io/badge/Amazon_Bedrock-Nova_Lite-232F3E?logo=amazonaws&logoColor=white)
-![AWS Amplify](https://img.shields.io/badge/AWS_Amplify-Hosting_SSR-FF9900?logo=awsamplify&logoColor=white)
 
-- **Live demo:** `<LIVE_AMPLIFY_URL>`
-- **Demo video:** `<DEMO_VIDEO_URL>`
+Demo video: <PASTE YOUR YOUTUBE LINK HERE>
 
 ---
 
@@ -56,7 +54,7 @@ flowchart LR
         SC["Shelters Control (Laptop)"]
     end
 
-    subgraph Amplify["AWS Amplify Hosting (SSR + API Routes)"]
+    subgraph Server["Next.js server (runs locally)"]
         NEXT["Next.js 15 App Router"]
         API["API Routes (/api/*)"]
     end
@@ -194,7 +192,6 @@ urgencyScore        = Math.round(coldWeight + vulnerabilityWeight + recencyWeigh
 | --- | --- | --- | --- |
 | **Amazon DynamoDB** | Single-table storage (`BlanketRunTable`), atomic conditional locking (`UpdateCommand`), multi-item swaps/reroutes (`TransactWriteCommand`), idempotency records with TTL | `ap-southeast-2` | `src/lib/aws-config.ts`, `src/lib/repository.ts` |
 | **Amazon Bedrock Runtime** | Vision intake analysis via `ConverseCommand` using `amazon.nova-lite-v1:0` (with deterministic fallback) | `us-east-1` | `src/lib/aws-config.ts`, `src/lib/bedrock.ts` |
-| **AWS Amplify Hosting** | Next.js 15 SSR + API route hosting and build pipeline (`amplify.yml`) | `ap-southeast-2` | `amplify.yml`, `next.config.ts` |
 
 *(Optional / Not Deployed: `src/lib/repository.ts` also includes a non-fatal best-effort `PutEventsCommand` call inside `emitRerouteEvent()` and conditional `StartExecutionCommand` gated behind an empty `STEP_FUNCTION_ARN`, paired with unused templates under `infra/`.)*
 
@@ -261,25 +258,15 @@ Open `http://localhost:3000`, then click the **Reset/Seed** button (or call `POS
 
 ---
 
-## Deployment on AWS Amplify
+## Running the Project
 
-1. Push this repository to GitHub and connect it in **AWS Amplify Console** (`ap-southeast-2`).
-2. Add these **non-`AWS_`-prefixed** environment variables in **App settings → Environment variables**:
-   - `BR_REGION=ap-southeast-2`
-   - `BR_BEDROCK_REGION=us-east-1`
-   - `BR_TABLE_NAME=BlanketRunTable`
-   - `BR_STORAGE_MODE=aws`
-3. Attach an **Amplify IAM Compute Role** granting least-privilege access (no static access keys needed):
-   - DynamoDB actions (`GetItem`, `PutItem`, `UpdateItem`, `Query`, `Scan`, `BatchWriteItem`) on `BlanketRunTable` and `BlanketRunTable/index/*` in `ap-southeast-2`
-   - Bedrock action `bedrock:InvokeModel` on `amazon.nova-lite-v1:0` in `us-east-1`
-4. **`amplify.yml` runtime env forwarding:** Because Amplify Console environment variables are guaranteed at build time, `amplify.yml` runs `env | grep -E '^BR_' >> .env.production` immediately before `npm run build` so Next.js 15 SSR and API routes read `BR_*` values at runtime.
-5. Deploy, then hit `POST /api/seed` once against your live URL (or click the seed icon in the header).
+The app runs locally with `npm run dev` against live Amazon DynamoDB (`ap-southeast-2`) and Amazon Bedrock Nova Lite (`us-east-1`), and it can be hosted on any Node.js platform.
 
 ---
 
 ## Cost
 
-Fully serverless and **pay-per-request**—zero EC2 instances, RDS/Aurora databases, NAT Gateways, VPCs, Load Balancers, or OpenSearch clusters. DynamoDB runs in `PAY_PER_REQUEST` mode, Bedrock charges only per verification call, and Amplify Hosting bills only for build minutes and SSR/data usage.
+Fully serverless and **pay-per-request**—zero EC2 instances, RDS/Aurora databases, NAT Gateways, VPCs, Load Balancers, or OpenSearch clusters. DynamoDB runs in `PAY_PER_REQUEST` mode and Bedrock charges only per verification call.
 
 ---
 
@@ -296,6 +283,7 @@ Fully serverless and **pay-per-request**—zero EC2 instances, RDS/Aurora databa
 
 ## Limitations & Future Work
 
+- **Not deployed publicly:** Not deployed to a public URL for this submission.
 - **No authentication:** Uses one-click role tabs (`Volunteer A`, `Volunteer B`, `Shelters Control`) instead of Amazon Cognito for zero-friction judging.
 - **Polling sync:** Clients poll `GET /api/state` every `1500ms` rather than using WebSockets or DynamoDB Streams.
 - **In-memory fallback:** When `BR_STORAGE_MODE` is not set to `aws` and DynamoDB is unreachable, `checkDynamoAvailable()` falls back to `src/lib/local-store.ts` (`Local Mirror` shown in the bottom bar).
