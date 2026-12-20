@@ -90,12 +90,12 @@ sequenceDiagram
     API->>DDB: GetCommand (IDEMP#A, IDEMP#B)
     DDB-->>API: Miss (new keys)
 
-    API->>DDB: UpdateCommand (Condition: #status=:available AND #version=1)
+    API->>DDB: UpdateCommand (Condition #status=AVAILABLE AND #version=1)
     DDB-->>API: 200 OK (bundle locked, version 1 -> 2)
     API->>DDB: Promise.all (Put TRIP#, Put IDEMP#A, Update SHELTER#, Metric, Log)
     API-->>PA: 200 OK (CLAIMED)
 
-    API->>DDB: UpdateCommand (Condition: #status=:available AND #version=1)
+    API->>DDB: UpdateCommand (Condition #status=AVAILABLE AND #version=1)
     DDB-->>API: ConditionalCheckFailedException
     API->>DDB: UpdateCommand (ADD raceConditionsBlocked 1) + Put LOG#LIVE
     API-->>PB: 409 Conflict (CONFLICT_LOCKED)
@@ -119,7 +119,7 @@ sequenceDiagram
     API-->>SC: 200 OK (orderReplaced=true, status=REROUTED)
     PA->>API: GET /api/state (1.5s poll)
     API-->>PA: Updated trip + reroutePendingAccept=true
-    PA-->>PA: Bike map curves onto detour; shows Accept Updated Route
+    PA-->>PA: Bike map curves onto detour, shows Accept Updated Route
 ```
 
 ---
@@ -307,4 +307,4 @@ Fully serverless and **pay-per-request**—zero EC2 instances, RDS/Aurora databa
 ## Hackathon
 
 Built for **AWS Winter Hacks** (*Bharat Builds Tour*, WeMakeDevs).  
-**Team Name:** `Blanket-Run`
+**Team Name:** Blanket Run
