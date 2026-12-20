@@ -7,7 +7,7 @@ Real-time winter-relief dispatch platform for coordinating donated blankets, jac
 ![Amazon DynamoDB](https://img.shields.io/badge/Amazon_DynamoDB-PAY__PER__REQUEST-4053D6?logo=amazondynamodb&logoColor=white)
 ![Amazon Bedrock](https://img.shields.io/badge/Amazon_Bedrock-Nova_Lite-232F3E?logo=amazonaws&logoColor=white)
 
-Demo video: <PASTE YOUR YOUTUBE LINK HERE>
+Demo video: https://youtu.be/MympLEZcCq4 
 
 ---
 
