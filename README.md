@@ -307,4 +307,4 @@ Fully serverless and **pay-per-request**—zero EC2 instances, RDS/Aurora databa
 ## Hackathon
 
 Built for **AWS Winter Hacks** (*Bharat Builds Tour*, WeMakeDevs).  
-**Team Name:** `<TEAM_NAME>`
+**Team Name:** `Blanket-Run`
