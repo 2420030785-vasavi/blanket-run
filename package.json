@@ -1,0 +1,33 @@
+{
+  "name": "blanket-run",
+  "version": "1.0.0",
+  "private": true,
+  "description": "AWS Winter Hacks full-stack serverless winter-relief dispatch platform with atomic DynamoDB inventory control, Bedrock Nova Lite photo verification, and EventBridge + Step Functions autonomous mid-route rerouting.",
+  "scripts": {
+    "dev": "next dev --port 3000",
+    "build": "next build",
+    "start": "next start --port 3000",
+    "lint": "next lint",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@aws-sdk/client-bedrock-runtime": "^3.758.0",
+    "@aws-sdk/client-dynamodb": "^3.758.0",
+    "@aws-sdk/client-eventbridge": "^3.758.0",
+    "@aws-sdk/client-sfn": "^3.758.0",
+    "@aws-sdk/credential-providers": "^3.758.0",
+    "@aws-sdk/lib-dynamodb": "^3.758.0",
+    "lucide-react": "^0.475.0",
+    "next": "15.2.4",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.0.9",
+    "@types/node": "^22.13.5",
+    "@types/react": "^19.0.8",
+    "@types/react-dom": "^19.0.3",
+    "tailwindcss": "^4.0.9",
+    "typescript": "^5.7.3"
+  }
+}

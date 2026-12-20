@@ -1,0 +1,73 @@
+{
+  "Comment": "Blanket Run autonomous mid-route rerouting and 20-minute delivery timeout escalation workflow",
+  "StartAt": "ClassifyEvent",
+  "States": {
+    "ClassifyEvent": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.detail-type",
+          "StringEquals": "ShelterCapacityChanged",
+          "Next": "ExecuteReroute"
+        },
+        {
+          "And": [
+            {
+              "Variable": "$.detail-type",
+              "StringEquals": "DeliveryTimeout"
+            },
+            {
+              "Variable": "$.detail.immediate",
+              "BooleanEquals": true
+            }
+          ],
+          "Next": "ExecuteReroute"
+        },
+        {
+          "Variable": "$.detail-type",
+          "StringEquals": "DeliveryTimeout",
+          "Next": "WaitForConfirmationWindow"
+        }
+      ],
+      "Default": "ExecuteReroute"
+    },
+    "WaitForConfirmationWindow": {
+      "Type": "Wait",
+      "SecondsPath": "$.detail.waitSeconds",
+      "Next": "ExecuteReroute"
+    },
+    "ExecuteReroute": {
+      "Type": "Task",
+      "Resource": "${RerouteLambdaArn}",
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+            "TransactionCanceledException"
+          ],
+          "IntervalSeconds": 1,
+          "MaxAttempts": 3,
+          "BackoffRate": 2
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": ["States.ALL"],
+          "ResultPath": "$.error",
+          "Next": "RerouteFailed"
+        }
+      ],
+      "Next": "RecordAuditDone"
+    },
+    "RecordAuditDone": {
+      "Type": "Succeed"
+    },
+    "RerouteFailed": {
+      "Type": "Fail",
+      "Error": "RerouteTransactionFailed",
+      "Cause": "Lambda TransactWriteItems could not reroute the active delivery."
+    }
+  }
+}

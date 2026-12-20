@@ -1,0 +1,225 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >
+  Blanket Run ($0 Always-Free Tier & Serverless Pay-Per-Request stack for AWS Winter Hacks).
+  Provisions DynamoDB single-table, Lambda reroute handler, Step Functions state machine,
+  and EventBridge rule in ap-south-1. ZERO EC2, RDS, NAT, VPC, ALB, or OpenSearch resources.
+
+Parameters:
+  TableName:
+    Type: String
+    Default: BlanketRunTable
+  EventSource:
+    Type: String
+    Default: blanket-run.app
+
+Resources:
+  BlanketRunTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Ref TableName
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: PK
+          AttributeType: S
+        - AttributeName: SK
+          AttributeType: S
+        - AttributeName: GSI1PK
+          AttributeType: S
+        - AttributeName: GSI1SK
+          AttributeType: S
+      KeySchema:
+        - AttributeName: PK
+          KeyType: HASH
+        - AttributeName: SK
+          KeyType: RANGE
+      GlobalSecondaryIndexes:
+        - IndexName: GSI1
+          KeySchema:
+            - AttributeName: GSI1PK
+              KeyType: HASH
+            - AttributeName: GSI1SK
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+      TimeToLiveSpecification:
+        AttributeName: ttl
+        Enabled: true
+      Tags:
+        - Key: Project
+          Value: BlanketRun
+        - Key: Hackathon
+          Value: AWS-Winter-Hacks
+
+  RerouteLambdaRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: BlanketRunRerouteLambdaRole
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: BlanketRunDynamoAccess
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - dynamodb:GetItem
+                  - dynamodb:PutItem
+                  - dynamodb:UpdateItem
+                  - dynamodb:Query
+                  - dynamodb:Scan
+                Resource:
+                  - !GetAtt BlanketRunTable.Arn
+                  - !Sub '${BlanketRunTable.Arn}/index/*'
+
+  RerouteLambdaFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: BlanketRunRerouteHandler
+      Runtime: nodejs20.x
+      Handler: index.handler
+      Role: !GetAtt RerouteLambdaRole.Arn
+      Timeout: 15
+      MemorySize: 256
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref BlanketRunTable
+      Code:
+        ZipFile: |
+          // Placeholder overwritten by scripts/provision-aws.ps1 with infra/lambda/reroute-handler.mjs
+          export const handler = async (event) => ({ status: 'DEPLOY_CODE_VIA_SCRIPT', event });
+
+  StepFunctionsRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: BlanketRunStepFunctionsRole
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: states.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: InvokeRerouteLambda
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: lambda:InvokeFunction
+                Resource: !GetAtt RerouteLambdaFunction.Arn
+
+  RerouteStateMachine:
+    Type: AWS::StepFunctions::StateMachine
+    Properties:
+      StateMachineName: BlanketRunRerouteWorkflow
+      StateMachineType: STANDARD
+      RoleArn: !GetAtt StepFunctionsRole.Arn
+      DefinitionSubstitutions:
+        RerouteLambdaArn: !GetAtt RerouteLambdaFunction.Arn
+      DefinitionString: |
+        {
+          "Comment": "Blanket Run mid-route rerouting & delivery timeout escalation",
+          "StartAt": "ClassifyEvent",
+          "States": {
+            "ClassifyEvent": {
+              "Type": "Choice",
+              "Choices": [
+                {
+                  "Variable": "$.detail-type",
+                  "StringEquals": "ShelterCapacityChanged",
+                  "Next": "ExecuteReroute"
+                },
+                {
+                  "And": [
+                    { "Variable": "$.detail-type", "StringEquals": "DeliveryTimeout" },
+                    { "Variable": "$.detail.immediate", "BooleanEquals": true }
+                  ],
+                  "Next": "ExecuteReroute"
+                },
+                {
+                  "Variable": "$.detail-type",
+                  "StringEquals": "DeliveryTimeout",
+                  "Next": "WaitForConfirmationWindow"
+                }
+              ],
+              "Default": "ExecuteReroute"
+            },
+            "WaitForConfirmationWindow": {
+              "Type": "Wait",
+              "SecondsPath": "$.detail.waitSeconds",
+              "Next": "ExecuteReroute"
+            },
+            "ExecuteReroute": {
+              "Type": "Task",
+              "Resource": "${RerouteLambdaArn}",
+              "Retry": [
+                {
+                  "ErrorEquals": ["Lambda.ServiceException", "Lambda.AWSLambdaException", "TransactionCanceledException"],
+                  "IntervalSeconds": 1,
+                  "MaxAttempts": 3,
+                  "BackoffRate": 2
+                }
+              ],
+              "Next": "RecordAuditDone"
+            },
+            "RecordAuditDone": { "Type": "Succeed" }
+          }
+        }
+
+  EventBridgeToSfnRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: BlanketRunEventBridgeSfnRole
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: events.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: StartRerouteExecution
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: states:StartExecution
+                Resource: !Ref RerouteStateMachine
+
+  RerouteEventRule:
+    Type: AWS::Events::Rule
+    Properties:
+      Name: BlanketRunRerouteRule
+      Description: Routes ShelterCapacityChanged and DeliveryTimeout events to BlanketRunRerouteWorkflow
+      EventBusName: default
+      State: ENABLED
+      EventPattern:
+        source:
+          - !Ref EventSource
+        detail-type:
+          - ShelterCapacityChanged
+          - DeliveryTimeout
+      Targets:
+        - Id: RerouteStepFunctionTarget
+          Arn: !Ref RerouteStateMachine
+          RoleArn: !GetAtt EventBridgeToSfnRole.Arn
+
+Outputs:
+  TableName:
+    Value: !Ref BlanketRunTable
+  TableArn:
+    Value: !GetAtt BlanketRunTable.Arn
+  LambdaArn:
+    Value: !GetAtt RerouteLambdaFunction.Arn
+  StateMachineArn:
+    Value: !Ref RerouteStateMachine
+  EventRuleArn:
+    Value: !GetAtt RerouteEventRule.Arn
